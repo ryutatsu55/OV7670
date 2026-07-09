@@ -8,7 +8,6 @@ module frame_difference(
 
     input wire mode,
     input wire mode2,
-    input wire mode2,
 
     input  wire [18:0] current_addr,
     input  wire [7:0]  current_data,
@@ -25,7 +24,7 @@ module frame_difference(
     output wire f_dist, // 0: frame0 , 1: frame1
 
     input wire write_phase,
-    output reg framedone
+    output wire framedone
 
 );
 

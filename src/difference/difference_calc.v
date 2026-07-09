@@ -4,7 +4,7 @@ module difference_calc(
   
   input wire mode,
   input wire mode2,
-  input wire mode2,
+
 
   input  wire [18:0] current_addr,
   input  wire [7:0]  current_data,
@@ -56,8 +56,6 @@ wire [7:0] diff_pixel =
     (output_switch == 2'b01) ? abs_diff :            // 白地
                                current_data_d2;       // output_switch==2'b10：何も加工しない
 
-reg framedone;
-
 always @(posedge clock) begin
   if (reset) begin
     prev_rd_addr <= 19'd0;
@@ -107,7 +105,7 @@ always @(posedge clock) begin
     end
 
     if (current_we_d2 && current_addr_d2 == 19'd76799) begin
-      //★ f_dist <= ~f_dist;
+      f_dist <= ~f_dist;
       framedone <= 1'b1;
     end else begin
       framedone <= 1'b0;

@@ -238,40 +238,44 @@ camera u_camera (
     .pclk_active (CAM_PCLK_ACT)
 );
 
-wire [31:0] center_x, center_y;
+reg write_bank_sel_cam;
+reg write_bank_sel_sync0;
+reg write_bank_sel_sync1;
+reg display_bank_sel;
 
-
-wire f_dist;
-wire display_phase;
-reg display_phase_cam_d1;
-reg display_phase_cam_d2;
-
-wire write_phase;
-assign write_phase = ~display_phase;
+// Write-side bank toggles when a full frame has been written.
+// Display-side bank updates only at the next frame start so the HDMI read side
+// always uses a completed frame and never reads the frame currently being written.
+wire write_phase = ~write_bank_sel_cam;
 
 always @(posedge CAM_PCLK or posedge reset) begin
   if (reset) begin
-    display_phase_cam_d1 <= 1'b0;
-    display_phase_cam_d2 <= 1'b0;
-  end else begin
-    display_phase_cam_d1 <= display_phase;
-    display_phase_cam_d2 <= display_phase_cam_d1;
+    write_bank_sel_cam <= 1'b0;
+  end else if (framedone) begin
+    write_bank_sel_cam <= ~write_bank_sel_cam;
   end
 end
 
-//wire write_phase = ~display_phase_cam_d2;
-
-//wire write_phase;
-
-//assign write_phase = ~f_dist;
+always @(posedge clock25 or posedge reset) begin
+  if (reset) begin
+    write_bank_sel_sync0 <= 1'b0;
+    write_bank_sel_sync1 <= 1'b0;
+    display_bank_sel <= 1'b0;
+  end else begin
+    write_bank_sel_sync0 <= write_bank_sel_cam;
+    write_bank_sel_sync1 <= write_bank_sel_sync0;
+    if (frame_start) begin
+      display_bank_sel <= write_bank_sel_sync1;
+    end
+  end
+end
 
 frame_difference u_frame_difference (
     .clock        (CAM_PCLK),
     .reset        (reset),
     .mode         (mode),
     .mode2        (mode2),
-    .mode         (mode),
-    .mode2        (mode2),
+
     .current_addr (bram_addr_a),
     .current_data (bram_wdata_a),
     .current_we   (bram_we_a),
@@ -280,12 +284,13 @@ frame_difference u_frame_difference (
     .diff_data    (diff_data),
     .diff_we      (diff_we),
 
-    .center_x     (center_x),
-    .center_y     (center_y),
+    .count        (diff_count),
+    .sum_x        (diff_sum_x),
+    .sum_y        (diff_sum_y),
 
-    .f_dist       (f_dist),
-    .write_phase (write_phase),
-    .framedone(framedone)
+    .f_dist       (f_dist_w),
+    .write_phase  (write_phase),
+    .framedone    (framedone)
 );
 
 // ---- BRAM（デュアルポート）-----------------------------------------
@@ -326,8 +331,10 @@ adv7513 adv7513 (
     .READY        (READY),
     .bram_addr    (bram_addr_b),
     .bram_rdata   (bram_rdata_b),
-    .f_dist       (f_dist),
-.display_phase(display_phase)
+    .f_dist       (f_dist_w),
+    .display_phase(display_bank_sel),
+    .framedone    (framedone),
+    .frame_start  (frame_start)
 );
 
 // ---- モーション検出 → HPS 送信 --------------------------------------
@@ -463,7 +470,7 @@ soc_system u_soc_system (
 // ---- モーション検出 → HPS 送信 --------------------------------------
 // CAM_PCLK ドメインの motion_count/sum_x/sum_y/frame_done（frame_difference が算出）を
 // clock50 ドメインへ CDC し、HPS 向け Avalon-MM スレーブとして公開する。
-
+/*
 motion_cdc u_motion_cdc (
     .clock_src              (CAM_PCLK),
     .reset_src              (reset),
@@ -480,13 +487,13 @@ motion_cdc u_motion_cdc (
     .motion_sum_x_dst       (motion_sum_x_50),
     .motion_sum_y_dst       (motion_sum_y_50),
     .new_data_pulse_dst     (motion_new_data_50)
-);
+);*/
 
 // ---- HPS サブシステム（Platform Designer 生成、soc_system.qip）------
 // motion_avalon_slave はこの内部に含まれている。button_pio/dipsw_pio/led_pio は
 // DE10-Nano GHRD 由来のデモ用ペリフェラルで、今回は実ピンに接続せず無効値に固定。
 // f2h_cold/warm/debug_reset_req・stm_hw_events も同様に未使用のため無効値に固定。
-soc_system u_soc_system (
+/*soc_system u_soc_system (
     .clk_clk                                (clock50),
     .reset_reset_n                          (hps_fpga_reset_n),
 
@@ -588,6 +595,6 @@ soc_system u_soc_system (
     .hps_0_hps_io_hps_io_gpio_inst_GPIO53   (HPS_LED),
     .hps_0_hps_io_hps_io_gpio_inst_GPIO54   (HPS_KEY),
     .hps_0_hps_io_hps_io_gpio_inst_GPIO61   (HPS_GSENSOR_INT)
-);
+);*/
 
 endmodule

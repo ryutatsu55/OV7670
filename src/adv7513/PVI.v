@@ -1,8 +1,8 @@
 // VGA/HDMI timing controller — 640x480 @ 60 Hz, 25 MHz pixel clock.
 // Pixel data is stored in BRAM at QVGA resolution (320x240).
-// Each QVGA pixel maps to a 2x2 VGA block (nearest-neighbor upscale).
-// BRAM has 1-cycle registered output latency, so hsync/vsync/dataEnable use
-// a 1-stage pipeline to keep them aligned with the BRAM read data.
+// Each QVGA pixel maps to a 2x2 VGA block using nearest-neighbor upscaling.
+// The BRAM has a 1-cycle registered output latency, so hsync, vsync, and dataEnable
+// use a 1-stage pipeline to stay aligned with the BRAM read data.
 
 module PVI(
   input  clock, clock50, reset,
@@ -19,10 +19,11 @@ module PVI(
   input  [7:0]  bram_rdata,  // 8-bit grayscale pixel data from BRAM (unregistered output)
 
   output frame_done,
-
+  output frame_start
 );
 
 assign frame_done = (pixelH == H_TOTAL - 1) && (pixelV == V_TOTAL - 1);
+assign frame_start = (pixelH == 0) && (pixelV == 0);
 
 reg [9:0] pixelH, pixelV;
 //reg [18:0] offset; // 0 or 76800, depending on which frame is being read
@@ -55,7 +56,7 @@ always @(posedge clock or posedge reset) begin
 
       if (pixelV == V_TOTAL - 1 ) begin
         pixelV <= 0;
-        if(framedone == 1'b1)begin
+        if (frame_done == 1'b1) begin
           phase  <= ~phase;
         end
 
@@ -75,16 +76,16 @@ end
 wire [8:0] qvga_h = pixelH[9:1];   // pixelH / 2 → 0..319
 wire [7:0] qvga_v = pixelV[8:1];   // pixelV / 2 → 0..239
 
-//TODO: offsetは0だったり76800だったりする
+// TODO: offset は 0 または 76800 で、表示対象のフレームに応じて切り替わる。
 assign bram_addr = offset + ({11'b0, qvga_v} << 8) + ({11'b0, qvga_v} << 6) + {10'b0, qvga_h};
 
 
 //assign bram_addr = BASE + ({11'b0, qvga_v} << 8) + ({11'b0, qvga_v} << 6) + {10'b0, qvga_h};
 
 // 3. Sync / DE pipeline — 1 stage.
-//    BRAM output is UNREGISTERED (combinational after address register), so it
-//    updates at the same time as these registered signals — both reflect the
-//    counter value from before the current clock edge.  1 stage is sufficient.
+//    The BRAM output is unregistered (combinational after the address register), so it
+//    updates at the same time as these registered signals. Both reflect the counter
+//    value from before the current clock edge, so a 1-stage pipeline is sufficient.
 always @(posedge clock or posedge reset) begin
   if (reset) begin
     hsync      <= 1;
